@@ -1,3 +1,5 @@
+.env
+
 mysql/data/*
 mysql/log/*
 radius/logs/*
