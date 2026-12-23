@@ -1,44 +1,29 @@
-if [ -e ca-${PROJECT_DOMAIN}-key.pem ]
-then
-    echo "Certificates already generated. Clear certs/data directory."
-    exit 1
-fi
-# Generate new CA certificate ca.pem file.
-openssl genrsa 2048 > ca-${PROJECT_DOMAIN}-key.pem
+#!/bin/sh
+set -eu
+umask 077
+cd /out
+[ -z "$(ls -A)" ] || { echo "Refusing to overwrite existing secrets" >&2; exit 1; }
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+for name in db_root_password api_db_password radius_db_password jwt_key radius_secret; do
+  openssl rand -hex 32 > "$name"
+done
+for ca in db eap; do
+  openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=Turbospot dev $ca" \
+    -addext "basicConstraints=critical,CA:TRUE" -keyout "$scratch/$ca.key" -out "${ca}_ca" 2>/dev/null
+done
 
-openssl req -new -x509 -nodes -days 3600 \
-    -subj "${OPENSSL_CA}" \
-    -key ca-${PROJECT_DOMAIN}-key.pem -out ca-${PROJECT_DOMAIN}.pem
-
-# Create the mysql server certificate
-openssl req -newkey rsa:2048 -days 3600 -nodes \
-    -subj "${OPENSSL_MYSQL}" \
-    -keyout mysql.${PROJECT_DOMAIN}-key.pem -out mysql.${PROJECT_DOMAIN}-req.pem
-openssl rsa -in mysql.${PROJECT_DOMAIN}-key.pem -out mysql.${PROJECT_DOMAIN}-key.pem
-openssl x509 -req -in mysql.${PROJECT_DOMAIN}-req.pem -days 3600 \
-    -CA ca-${PROJECT_DOMAIN}.pem -CAkey ca-${PROJECT_DOMAIN}-key.pem -set_serial 01 -out mysql.${PROJECT_DOMAIN}-cert.pem
-
-rm -f mysql.${PROJECT_DOMAIN}-req.pem
-
-# Create the node server certificate
-openssl req -newkey rsa:2048 -days 3600 -nodes \
-    -subj "${OPENSSL_NODE}" \
-    -keyout node.${PROJECT_DOMAIN}-key.pem -out node.${PROJECT_DOMAIN}-req.pem
-openssl rsa -in node.${PROJECT_DOMAIN}-key.pem -out node.${PROJECT_DOMAIN}-key.pem
-openssl x509 -req -in node.${PROJECT_DOMAIN}-req.pem -days 3600 \
-    -CA ca-${PROJECT_DOMAIN}.pem -CAkey ca-${PROJECT_DOMAIN}-key.pem -set_serial 01 -out node.${PROJECT_DOMAIN}-cert.pem
-
-rm -f node.${PROJECT_DOMAIN}-req.pem
-
-# Create the radius server certificate
-openssl req -newkey rsa:2048 -days 3600 -nodes \
-    -subj "${OPENSSL_RADIUS}" \
-    -keyout radius.${PROJECT_DOMAIN}-key.pem -out radius.${PROJECT_DOMAIN}-req.pem
-openssl rsa -in radius.${PROJECT_DOMAIN}-key.pem -out radius.${PROJECT_DOMAIN}-key.pem
-openssl x509 -req -in radius.${PROJECT_DOMAIN}-req.pem -days 3600 \
-    -CA ca-${PROJECT_DOMAIN}.pem -CAkey ca-${PROJECT_DOMAIN}-key.pem -set_serial 01 -out radius.${PROJECT_DOMAIN}-cert.pem
-
-rm -f radius.${PROJECT_DOMAIN}-req.pem
-
-# Verify the certificates are correct
-openssl verify -CAfile ca-${PROJECT_DOMAIN}.pem mysql.${PROJECT_DOMAIN}-cert.pem node.${PROJECT_DOMAIN}-cert.pem radius.${PROJECT_DOMAIN}-cert.pem
+issue() {
+  name=$1
+  ca=$2
+  openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$3" -keyout "${name}_key" \
+    -out "$scratch/request" 2>/dev/null
+  printf 'basicConstraints=CA:FALSE\nsubjectAltName=%s\nextendedKeyUsage=%s\n' "$4" "$5" > "$scratch/ext"
+  openssl x509 -req -in "$scratch/request" -CA "${ca}_ca" -CAkey "$scratch/$ca.key" \
+    -set_serial "0x$(openssl rand -hex 16)" -days 90 -extfile "$scratch/ext" -out "${name}_cert"
+}
+issue db db mariadb DNS:mariadb serverAuth
+issue api db api DNS:api clientAuth
+issue radius db radius DNS:radius clientAuth
+issue eap eap radius.local DNS:radius.local serverAuth
+issue web eap localhost DNS:localhost,IP:127.0.0.1 serverAuth

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Turbospot Stack"
+  short_description: "Check Compose, certificates and FreeRADIUS configuration"
+  default_prompt: "Use $turbospot-stack to check whether this checkout can start cleanly without launching any services."

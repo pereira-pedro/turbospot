@@ -1,35 +1,30 @@
-var config = {
-  development: {
-    database: {
-      name: "radius",
-      host: "DB_VLAN1",
-      user: "node",
-      password: "NODE_USR_PASSWORD",
-      port: "3306",
-      ca_file: "./certs/ca-PROJECT_DOMAIN.pem",
-      cert_file: "./certs/node.PROJECT_DOMAIN-cert.pem",
-      key_file: "./certs/node.PROJECT_DOMAIN-key.pem"
-    },
-    other: {
-      jwt_key: "JWT_SALT_KEY",
-      salt: "HASH_SALT"
-    }
-  },
-  production: {
-    database: {
-      host: "DB_VLAN1",
-      user: "node",
-      password: "NODE_USR_PASSWORD",
-      port: "3306",
-      ca_file: "./certs/ca-PROJECT_DOMAIN.pem",
-      cert_file: "./certs/node.PROJECT_DOMAIN-cert.pem",
-      key_file: "./certs/node.PROJECT_DOMAIN-key.pem"
-    },
-    other: {
-      jwt_key: "JWT_SALT_KEY",
-      salt: "HASH_SALT"
-    }
-  }
-};
+'use strict';
 
-module.exports = config;
+const { readFileSync } = require('node:fs');
+
+function secret(name) {
+  const value = readFileSync('/run/secrets/' + name, 'utf8').trimEnd();
+  if (value.length < 32) throw new Error('Missing or short secret: ' + name);
+  return value;
+}
+
+function databaseConfig() {
+  return {
+    host: 'mariadb',
+    database: 'radius',
+    user: 'api',
+    password: secret('api_db_password'),
+    ssl: {
+      ca: readFileSync('/run/secrets/db_ca'),
+      key: readFileSync('/run/secrets/api_key'),
+      cert: readFileSync('/run/secrets/api_cert'),
+      rejectUnauthorized: true
+    },
+    connectionLimit: 10,
+    acquireTimeout: 5000,
+    multipleStatements: false,
+    trace: false
+  };
+}
+
+module.exports = { secret, databaseConfig };

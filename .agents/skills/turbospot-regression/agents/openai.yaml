@@ -1,0 +1,4 @@
+interface:
+  display_name: "Turbospot Regression Tests"
+  short_description: "Verify account, database, EAP and browser behavior"
+  default_prompt: "Use $turbospot-regression to check for regressions in the account editor and identify any gaps in coverage."

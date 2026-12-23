@@ -1,0 +1,25 @@
+# Isolated schema check only. Data disappears when this container stops.
+name: turbospot-mariadb-check
+services:
+  mariadb:
+    image: mariadb:latest
+    pull_policy: always
+    network_mode: none
+    tmpfs:
+      - /var/lib/mysql
+    environment:
+      MARIADB_DATABASE: radius
+      MARIADB_ROOT_HOST: localhost
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/root_password
+    secrets:
+      - root_password
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+secrets:
+  root_password:
+    environment: TURBOSPOT_CHECK_ROOT_PASSWORD

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Turbospot Accounts"
+  short_description: "Trace account changes across Express, MariaDB and RADIUS"
+  default_prompt: "Use $turbospot-accounts to review a login rename and verify that the existing password and access rules are preserved."

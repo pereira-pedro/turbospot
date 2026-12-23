@@ -1,33 +1,30 @@
 {
-  "name": "turbospot-users-app",
-  "version": "0.2.0",
-  "scripts": {
-    "start": "node server.js"
-  },
+  "name": "turbospot-api",
   "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=26.15.1",
+    "npm": ">=12.2.3"
+  },
   "dependencies": {
-    "core-js": "^2.5.4",
-    "crypto-js": "^3.1.9-1",
-    "express": "^4.17.1",
-    "hammerjs": "^2.0.8",
-    "jsonwebtoken": "^8.5.1",
-    "mysql2": "^1.6.5",
-    "rxjs": "~6.5.2",
-    "tslib": "^1.9.0",
-    "zone.js": "~0.9.1"
+    "argon2": "0.45.3",
+    "debug": "4.4.3",
+    "express": "5.3.0",
+    "jsonwebtoken": "9.0.3",
+    "mariadb": "3.5.6"
   },
   "devDependencies": {
-    "jasmine-core": "~2.99.1",
-    "jasmine-spec-reporter": "~4.2.1",
-    "karma": "~4.0.0",
-    "karma-chrome-launcher": "~2.2.0",
-    "karma-coverage-istanbul-reporter": "~2.0.1",
-    "karma-jasmine": "~1.1.2",
-    "karma-jasmine-html-reporter": "^0.2.2",
-    "nodemon": "^1.19.1",
-    "protractor": "~5.4.0",
-    "ts-node": "~7.0.0",
-    "tslint": "~5.11.0",
-    "typescript": "~3.4.5"
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "supertest": "7.3.2"
+  },
+  "packageManager": "npm@12.2.3",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js",
+    "lint": "eslint .",
+    "bootstrap": "node bootstrap.js"
   }
 }

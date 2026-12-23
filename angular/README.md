@@ -1,27 +1,5 @@
-# TurbospotUsersApp
+# TurboSpot UI
 
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 7.3.8.
+Use the [repository guide](../README.md) to run the stack. The Angular app uses standalone components, reactive forms, Material pagination and a relative API path. The production Nginx configuration handles HTTPS, API proxying and deep links.
 
-## Development server
-
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The app will automatically reload if you change any of the source files.
-
-## Code scaffolding
-
-Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
-
-## Build
-
-Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory. Use the `--prod` flag for a production build.
-
-## Running unit tests
-
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
-
-## Running end-to-end tests
-
-Run `ng e2e` to execute the end-to-end tests via [Protractor](http://www.protractortest.org/).
-
-## Further help
-
-To get more help on the Angular CLI use `ng help` or go check out the [Angular CLI README](https://github.com/angular/angular-cli/blob/master/README.md).
+Run `npm ci`, `npm run lint`, `npm test` and `npm run build` in this directory. The production output is `dist/turbospot/browser`. For UI development, `npm start` proxies `/api` to a test service at `localhost:3000`. The Compose API is private. Run `bash tests/run.sh` from the repository root for full-stack Chromium coverage.

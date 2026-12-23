@@ -1,0 +1,71 @@
+<section class="panel editor">
+  <a routerLink="/">← Usuários</a>
+  <h1>{{ editing ? 'Editar usuário' : 'Novo usuário' }}</h1>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (editing && !original()) {
+    @if (busy()) { <p role="status">Carregando…</p> }
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <fieldset [disabled]="busy()">
+        <label>Nome completo
+          <input formControlName="fullname" autocomplete="off" maxlength="64" required>
+        </label>
+        <div class="columns">
+          <label>Login do usuário
+            <input formControlName="login" maxlength="16" autocomplete="off" required>
+            <small>Use letras sem acentos, números, ponto, hífen ou sublinhado.</small>
+          </label>
+          <label>Tipo de usuário
+            <select formControlName="type">
+              @for (role of roles; track role[0]) { <option [value]="role[0]">{{ role[1] }}</option> }
+            </select>
+          </label>
+        </div>
+        <div class="columns">
+          <label>{{ form.controls.type.value === 'admin' ? 'Senha administrativa' : editing ? 'Nova senha' : 'Senha' }}
+            <input type="password" formControlName="password" autocomplete="new-password" maxlength="128">
+          </label>
+          <label>Confirmação da senha
+            <input type="password" formControlName="confirmation" autocomplete="new-password" maxlength="128">
+          </label>
+        </div>
+        <small>Mínimo de 8 caracteres. @if (editing) { Deixe em branco para manter a senha. }</small>
+        @if (form.hasError('mismatch') && form.controls.confirmation.touched) {
+          <p role="alert" class="error">As senhas não coincidem.</p>
+        }
+        @if (form.controls.type.value === 'admin') {
+          <div class="columns">
+            <label>Senha de rede (opcional)
+              <input type="password" formControlName="networkPassword" autocomplete="new-password" maxlength="128">
+            </label>
+            <label>Confirme a senha de rede
+              <input type="password" formControlName="networkConfirmation" autocomplete="new-password" maxlength="128">
+            </label>
+          </div>
+          <small>Use uma senha diferente para a rede. Em branco, o acesso à rede permanece como está.</small>
+          @if (form.hasError('networkInvalid') ||
+               (form.hasError('networkMismatch') && form.controls.networkConfirmation.touched)) {
+            <p role="alert" class="error">Confirme uma senha de rede diferente com pelo menos 8 caracteres.</p>
+          }
+        }
+        <div class="actions">
+          <button type="submit" [disabled]="form.invalid">{{ busy() ? 'Aguarde…' : 'Salvar' }}</button>
+          <a routerLink="/">Cancelar</a>
+          @if (original(); as user) {
+            @if (canDelete(user)) {
+              <button type="button" class="danger" (click)="confirmation.showModal()">Remover</button>
+              <dialog #confirmation aria-labelledby="confirm-title">
+                <h2 id="confirm-title">Remover {{ user.fullname }}?</h2>
+                <p>O usuário perderá o acesso à rede.</p>
+                <div class="actions">
+                  <button type="button" class="secondary" (click)="confirmation.close()">Cancelar</button>
+                  <button type="button" class="danger" (click)="confirmation.close(); remove(user)">Confirmar remoção</button>
+                </div>
+              </dialog>
+            }
+          }
+        </div>
+      </fieldset>
+    </form>
+  }
+</section>

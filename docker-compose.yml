@@ -1,122 +1,148 @@
-version: "3"
-
 services:
-  mysql_server:
-    container_name: ${COMPOSE_PROJECT_NAME}_mysql
-    hostname: mysql.${PROJECT_DOMAIN}
-    restart: always
-    build:
-      context: ./mysql
-      args:
-        - MYSQL_CONTAINER_USER=mysql
-        - MYSQL_CONTAINER_GROUP=mysql
-        - MYSQL_DATA_DIR=${MYSQL_DATA_DIR}
-        - MYSQL_LOG_DIR=${MYSQL_LOG_DIR}
-        - RADIUS_USR_PASSWORD=${RADIUS_USR_PASSWORD}
-        - RADIUS_VLAN1=${RADIUS_VLAN1}
-        - NODE_VLAN1=${NODE_VLAN1}
-        - PROJECT_DOMAIN=${PROJECT_DOMAIN}
-        - NODE_USR_PASSWORD=${NODE_USR_PASSWORD}
-    networks:
-      sto_vlan1:
-        ipv4_address: ${DB_VLAN1}
-    volumes:
-      - ./mysql/data:${MYSQL_DATA_DIR}
-      - ./mysql/log/:${MYSQL_LOG_DIR}
-    ports:
-      - "3306:3306"
+  mariadb:
+    image: mariadb:latest
+    pull_policy: always
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/server.sh"]
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
-      MYSQL_CONTAINER_USER: "mysql"
-      MYSQL_CONTAINER_GROUP: "mysql"
-      MYSQL_DATABASE: "radius"
-#      TZ: ${CONTAINER_TIMEZONE}
-
-  radius_server:
-    container_name: ${COMPOSE_PROJECT_NAME}_radius
-    hostname: radius.${PROJECT_DOMAIN}
-    restart: always
-    build:
-      context: ./radius
-      args:
-        - DB_VLAN1=${DB_VLAN1}
-        - RADIUS_USR_PASSWORD=${RADIUS_USR_PASSWORD}
-        - REALM=${RADIUS_REALM}
-        - RADIUS_SECRET=${RADIUS_SECRET}
-        - PROJECT_DOMAIN=${PROJECT_DOMAIN}
-    networks:
-      sto_vlan1:
-        ipv4_address: ${RADIUS_VLAN1}
-    ports:
-      - "1812:1812/udp"
-      - "1813:1813/udp"
+      MARIADB_DATABASE: radius
+      MARIADB_ROOT_HOST: localhost
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
     volumes:
-      - ./radius/logs:/var/log/radius
-      - "/etc/timezone:/etc/timezone:ro"
-      - "/etc/localtime:/etc/localtime:ro"
-    links:
-      - mysql_server:database
-    depends_on:
-      - "mysql_server"
+      - mariadb_data:/var/lib/mysql
+      - socket:/run/mysqld
+      - ./mariadb/server.sh:/opt/server.sh:ro
+    tmpfs:
+      - /run/db-tls
+    secrets: [db_root_password, db_ca, db_key, db_cert]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
 
-  node_server:
-    container_name: ${COMPOSE_PROJECT_NAME}_node
-    hostname: node.${PROJECT_DOMAIN}
-    restart: always
+  migrate:
+    image: mariadb:latest
+    pull_policy: always
+    network_mode: none
+    entrypoint: ["/bin/sh", "/migrations/migrate.sh"]
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    volumes:
+      - socket:/run/mysqld
+      - ./mariadb:/migrations:ro
+    secrets: [db_root_password, api_db_password, radius_db_password]
+
+  api:
     build:
       context: ./node
-      args:
-        - DB_VLAN1=${DB_VLAN1}
-        - NODE_USR_PASSWORD=${NODE_USR_PASSWORD}
-        - JWT_SALT_KEY=${JWT_SALT_KEY}
-        - PROJECT_DOMAIN=${PROJECT_DOMAIN}
-        - HASH_SALT=${HASH_SALT}
-    networks:
-      sto_vlan1:
-        ipv4_address: ${NODE_VLAN1}
-    ports:
-      - "3000:3000/tcp"
-    #volumes:
-    #  - "/etc/timezone:/etc/timezone:ro"
-    #  - "/etc/localtime:/etc/localtime:ro"
-    links:
-      - mysql_server:database
+      pull: true
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+    secrets: [db_ca, api_key, api_cert, api_db_password, jwt_key]
     depends_on:
-      - "mysql_server"
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
-  angular_client:
-    container_name: ${COMPOSE_PROJECT_NAME}_angular
-    hostname: angular.${PROJECT_DOMAIN}
-    restart: always
+  radius:
+    build:
+      context: ./radius
+      pull: true
+    restart: unless-stopped
+    environment:
+      RADIUS_REALM: ${RADIUS_REALM:-radius.local}
+    secrets: [db_ca, radius_cert, radius_key, radius_db_password, eap_ca, eap_cert, eap_key, radius_secret]
+    tmpfs:
+      - /run/radius-private
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'Message-Authenticator = 0x00' | radclient -S /run/secrets/radius_secret -r 1 -t 2 -s 127.0.0.1:1812 status | grep -Eq 'Accepted +: 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${RADIUS_AUTH_BIND:-127.0.0.1:1812}:1812/udp"
+      - "${RADIUS_ACCT_BIND:-127.0.0.1:1813}:1813/udp"
+
+  web:
     build:
       context: ./angular
-      args:
-        - NODE_ADDRESS=${NODE_ADDRESS}
-    networks:
-      sto_vlan1:
-        ipv4_address: ${ANGULAR_VLAN1}
-    ports:
-      - "80:4200/tcp"
-    #volumes:
-    #  - "/etc/timezone:/etc/timezone:ro"
-    #  - "/etc/localtime:/etc/localtime:ro"
-    links:
-      - node_server:node
+      pull: true
+    restart: unless-stopped
+    environment:
+      WEB_HOST: ${WEB_HOST:-localhost}
+    secrets: [web_key, web_cert]
     depends_on:
-      - "node_server"
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl --silent --fail --noproxy '*' --cacert /run/secrets/web_cert
+          --resolve "$${WEB_HOST}:443:127.0.0.1" "https://$${WEB_HOST}/" --output /dev/null
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${HTTPS_BIND:-127.0.0.1:8443}:443"
 
   certs_generator:
+    profiles: [development]
     build:
       context: ./certs
-      args:
-        - PROJECT_DOMAIN=${PROJECT_DOMAIN}
+      pull: true
+    network_mode: none
     volumes:
-      - ./certs/data:/certs
-      
-networks:
-  sto_vlan1:
-    driver: bridge
-    ipam:
-      driver: default
-      config:
-        - subnet: ${VLAN1_SUBNET}
+      - ${TURBOSPOT_SECRETS:-./secrets}:/out
+
+volumes:
+  mariadb_data:
+  socket:
+
+secrets:
+  db_root_password:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/db_root_password
+  db_ca:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/db_ca
+  db_key:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/db_key
+  db_cert:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/db_cert
+  api_db_password:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/api_db_password
+  api_key:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/api_key
+  api_cert:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/api_cert
+  jwt_key:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/jwt_key
+  radius_db_password:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/radius_db_password
+  radius_cert:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/radius_cert
+  radius_key:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/radius_key
+  eap_ca:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/eap_ca
+  eap_cert:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/eap_cert
+  eap_key:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/eap_key
+  radius_secret:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/radius_secret
+  web_key:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/web_key
+  web_cert:
+    file: ${TURBOSPOT_SECRETS:-./secrets}/web_cert

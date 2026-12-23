@@ -1,0 +1,15 @@
+eap {
+    default_eap_type = ttls
+    tls-config server-tls {
+        private_key_file = /run/radius-private/eap_key
+        certificate_file = /run/radius-private/eap_cert
+        ca_file = /run/radius-private/eap_ca
+        tls_min_version = "1.2"
+    }
+    ttls {
+        tls = server-tls
+        virtual_server = "inner-tunnel"
+        copy_request_to_tunnel = no
+        use_tunneled_reply = no
+    }
+}

@@ -1,0 +1,19 @@
+services:
+  import-test:
+    profiles: [test]
+    build:
+      context: ./node
+      pull: true
+    network_mode: none
+    command: ["node", "/app/import.test.cjs"]
+    volumes:
+      - socket:/run/mysqld
+      - ./tests/import.cjs:/app/import.test.cjs:ro
+    secrets: [db_root_password]
+  eap-test:
+    profiles: [test]
+    build:
+      context: ./tests/eap
+      pull: true
+    network_mode: service:radius
+    secrets: [radius_secret, eap_ca]

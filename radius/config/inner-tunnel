@@ -1,0 +1,15 @@
+server inner-tunnel {
+    authorize {
+        filter_username
+        suffix
+        sql
+        expiration
+        logintime
+        pap
+    }
+    authenticate {
+        Auth-Type PAP {
+            pap
+        }
+    }
+}

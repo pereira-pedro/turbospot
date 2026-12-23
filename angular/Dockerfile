@@ -1,25 +1,10 @@
-# Create image based on the official Node 10 image from dockerhub
-FROM node:11
-
-ARG NODE_ADDRESS
-
-# Create a directory where our app will be placed
-RUN mkdir -p /app
-
-# Change directory so that our commands run inside this new directory
+FROM node:latest AS build
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm install -g npm@latest --ignore-scripts && npm ci --ignore-scripts --no-audit --no-fund
+COPY . .
+RUN npm run build
 
-# Copy dependency definitions
-COPY package*.json /app/
-
-# Install dependecies
-RUN npm install
-
-# Get all the code needed to run the app
-COPY . /app/
-
-RUN sed -i -e 's@NODE_ADDRESS@'${NODE_ADDRESS}'@g' /app/src/environments/environment.ts && \
-	sed -i -e 's@NODE_ADDRESS@'${NODE_ADDRESS}'@g' /app/src/environments/environment.prod.ts
-
-# Serve the app
-CMD ["npm", "start"]
+FROM nginx:latest
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist/turbospot/browser/ /usr/share/nginx/html/

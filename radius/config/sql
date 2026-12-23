@@ -1,0 +1,39 @@
+sql {
+    dialect = "mysql"
+    driver = "rlm_sql_mysql"
+    server = "mariadb"
+    port = 3306
+    login = "radius"
+    $INCLUDE /run/radius-private/radius_db_password
+    password = "${.radius_db_password}"
+    radius_db = "radius"
+    mysql {
+        tls {
+            ca_file = /run/radius-private/db_ca
+            certificate_file = /run/radius-private/radius_cert
+            private_key_file = /run/radius-private/radius_key
+            tls_required = yes
+            tls_check_cert = yes
+            tls_check_cert_cn = yes
+        }
+    }
+    acct_table1 = "radacct"
+    acct_table2 = "radacct"
+    postauth_table = "radpostauth"
+    authcheck_table = "radcheck"
+    groupcheck_table = "radgroupcheck"
+    authreply_table = "radreply"
+    groupreply_table = "radgroupreply"
+    usergroup_table = "radusergroup"
+    client_table = "nas"
+    read_clients = yes
+    group_attribute = "SQL-Group"
+    pool {
+        start = 2
+        min = 1
+        max = ${thread[pool].max_servers}
+        spare = 2
+        retry_delay = 5
+    }
+    $INCLUDE ${modconfdir}/sql/main/mysql/queries.conf
+}

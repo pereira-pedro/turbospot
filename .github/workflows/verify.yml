@@ -1,0 +1,30 @@
+name: Verify Turbospot
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '15 5 * * 1'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+          package-manager-cache: false
+      - uses: docker/setup-compose-action@v2.4.0
+        with:
+          version: latest
+      - name: Refresh build tools
+        run: |
+          npm install --global npm@latest --ignore-scripts
+          docker compose version
+      - run: bash scripts/check.sh
+      - run: cd angular && ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - run: bash tests/run.sh

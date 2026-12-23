@@ -1,14 +1,21 @@
-const jwt = require("jsonwebtoken");
-const env = process.env.NODE_ENV || 'development';
-const config = require('../config')[env];
+'use strict';
 
-module.exports = (req, res, next) => {
-  try {
-    const token = req.headers.authorization.split(" ")[1];
-    const decodedToken = jwt.verify(token, config.other.jwt_key);
-    req.userData = {userId: decodedToken.userId };
+const jwt = require('jsonwebtoken');
+
+module.exports = function checkAuth(users, jwtKey) {
+  return async (req, res, next) => {
+    const token = /^Bearer ([^\s]+)$/i.exec(req.get('authorization') || '')?.[1];
+    let claims;
+    try {
+      claims = jwt.verify(token, jwtKey, { algorithms: ['HS256'], issuer: 'turbospot' });
+    } catch {
+      return res.status(401).json({ message: 'Sessão inválida ou expirada.' });
+    }
+    if (!Number.isSafeInteger(claims.id) || !Number.isSafeInteger(claims.version) ||
+        !Number.isSafeInteger(claims.exp) || !await users.isAdmin(claims.id, claims.version)) {
+      return res.status(403).json({ message: 'Acesso negado.' });
+    }
+    req.adminId = claims.id;
     next();
-  } catch (error) {
-    res.status(401).json({ message: "Você não está autenticado." });
-  }
+  };
 };

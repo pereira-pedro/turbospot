@@ -1,0 +1,4 @@
+interface:
+  display_name: "Turbospot Upgrades"
+  short_description: "Stage compatible dependency and runtime upgrades"
+  default_prompt: "Use $turbospot-upgrade to plan an Angular and Node upgrade with verification and rollback at each stage."

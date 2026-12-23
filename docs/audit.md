@@ -1,0 +1,32 @@
+# Turbospot maintenance audit
+
+Reviewed commit `9e7f9fc6` on 23 December 2026. **Fix credential handling and account edits before deploying this checkout.** The current application can change a password during a routine profile edit. A successful response from Express also gives no assurance that a renamed user can authenticate through FreeRADIUS.
+
+## Priority 1 — Protect credentials and account integrity
+
+| Finding | Evidence | Completion check |
+| --- | --- | --- |
+| Deployment credentials remain in Git | Git tracks seven private-key files, including a CA key, and an SFTP profile with a populated password field. The earlier `.env` cleanup did not cover those files. `node/Dockerfile:26–30` also substitutes secrets into image files. | Identify affected deployments. Replace active credentials and trusted keys in a coordinated rollout, move secrets to runtime mounts, then remove tracked copies and assess past artifacts. Verify client trust and service connectivity. [GitHub guidance](https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret) and [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/). |
+| Auth data can reach logs | `node/models/user.js:7` logs a password verifier. `angular/src/app/auth/auth.service.ts:61,71` logs the token. `angular/src/app/utils/intercept.service.ts:35` logs requests. MySQL general logging and RADIUS debug mode are enabled in `mysql/my.cnf:21` and `radius/start.sh:28`. | Remove sensitive output and use redacted operational events. Inspect synthetic success and failure logs. [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html). |
+| Profile edits can reset passwords | `angular/src/app/users/user-edit/user-edit.component.ts:115–121` submits blank passwords. `node/models/user.js:21–27` hashes them before the SQL length check in `mysql/sql/radius_schema.sql:274`. | An unchanged password leaves both stored values intact. An explicit reset updates the intended credentials. Verify the supported EAP method with disposable accounts. |
+| Renames can leave old RADIUS access active | `mysql/sql/radius_schema.sql:248–278` uses the new login as both value and lookup key. Its password routine starts another transaction at line 169, triggering an [implicit commit](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html). | Lock the original row by ID, use the old login for related changes and give one procedure transaction ownership. Test duplicate rollback, old-login rejection, new-login acceptance and subsequent deletion. |
+| Admin identity and edit targets disagree | The API issues `id` in `node/controllers/users.js:98–102`. Middleware reads `userId` in `node/middleware/check-auth.js:7–10`. The update handler passes the body ID through at line 23 of the controller. | Use a consistent identity claim, enforce current admin permissions and reject conflicting IDs. Test missing and expired sessions, demotion and a mismatched URL and body. |
+
+### Before changing authentication
+
+The browser uses HTTP in both `angular/src/environments` files. Compose publishes the Angular development server, API and MySQL on host ports (`docker-compose.yml:27,78,99`). Check for any external proxy and firewall rules before judging live exposure. Serve the production UI and API over [HTTPS](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) and restrict direct database access.
+
+`node/utils.js:7–22` uses one configured salt, and `mysql/sql/radius_schema.sql:199–205` writes the same verifier into both stores. Plan separate [admin password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and network credentials. Changing the salt alone would invalidate existing admin logins. Verify the actual EAP methods in use before migrating network credentials.
+
+## Priority 2 — Restore reproducible builds and correct listing
+
+- **FreeRADIUS.** `radius/Dockerfile:22` copies an absent `radius/keys/` directory. The EAP key and certificate paths in `radius/raddb/eap:173,185` also differ from the available service filenames. Define how both EAP and SQL identities reach the container. Verify in an isolated build with disposable certificates.
+- **MySQL.** `mysql/Dockerfile:1` follows a floating tag. `mysql/my.cnf:28` sets an [option removed in MySQL 8.4](https://dev.mysql.com/doc/refman/8.4/en/added-deprecated-removed.html). The account setup statements in `mysql/sql/radius_setup.sql:17,25` select [legacy authentication](https://dev.mysql.com/doc/refman/8.4/en/native-pluggable-authentication.html). Pin a tested release, validate both clients and add the missing production database name in `node/config.js:18–27`. Rehearse bootstrap and migration separately.
+- **Frontend and API.** Both Dockerfiles use Node 11. The Angular 8 production build fails under Node 26.15.1 in Webpack 4 with `ERR_OSSL_EVP_UNSUPPORTED`. Select a [compatible toolchain](https://angular.dev/reference/versions) and test the production build. Introduce a backend lockfile, then remove generated dependencies and output from tracking. Together they occupy 56,150 of the 56,272 paths at the reviewed commit.
+- **Pagination.** `node/models/user.js:33–38` requests offset 1 and count 40 for page 2 at size 20. `angular/src/app/users/users.service.ts:36` treats the current page length as the total. Return the filtered count, correct the offset and sort deterministically. With 45 synthetic rows verify 20, 20 and 5 distinct results.
+
+## Verification and coverage
+
+JavaScript and shell syntax, the existing TypeScript checks and Compose validation with the example environment passed. An isolated production build failed as described above. In-memory API checks reproduced the password, paging and identity mismatches. Missing authorization returned HTTP 401. These checks used synthetic inputs. No services started, so SQL rollback, EAP behavior, actual exposure and deployed versions remain unverified.
+
+The API lacks a test script. The only frontend end-to-end spec expects a generated welcome heading. Start regression coverage with profile edits, authorization, renames and pagination. The [account](../.agents/skills/turbospot-accounts/SKILL.md), [Angular](../.agents/skills/turbospot-angular/SKILL.md) and [stack](../.agents/skills/turbospot-stack/SKILL.md) skills describe the relevant checks.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Turbospot Angular"
+  short_description: "Maintain the Angular admin screens and API integration"
+  default_prompt: "Use $turbospot-angular to diagnose why the user list stops after the first page."

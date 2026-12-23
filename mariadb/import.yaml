@@ -1,0 +1,16 @@
+# Use only against an offline restore. See docs/deployment.md.
+services:
+  import-legacy:
+    build:
+      context: ./node
+      pull: true
+    command: ["node", "import-legacy.js"]
+    volumes:
+      - socket:/run/mysqld
+      - type: bind
+        source: ${LEGACY_CONNECTION_DIR:?Set the path to the read-only source configuration}
+        target: /run/legacy
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets: [db_root_password]
